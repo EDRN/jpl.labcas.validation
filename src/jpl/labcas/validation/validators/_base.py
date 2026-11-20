@@ -7,11 +7,28 @@ from .._files import PotentialFile
 from .._findings import ValidationFinding, WarningFinding
 from .._functions import textify_dicom_value, is_anonymized_value
 from pydicom.dataelem import convert_raw_data_element
-import re, pydicom, logging
+import re, pydicom, logging, math
 from pydicom import datadict
 from typing import ClassVar
 
 _logger = logging.getLogger(__name__)
+
+
+# DICOM PS3.5 §6.2: DS allows a sign, leading zeros, and an E/e exponent; IS allows a sign and leading zeros
+decimal_string_regex = re.compile(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$')
+integer_string_regex = re.compile(r'^[+-]?\d+$')
+
+
+def is_positive_decimal_string(value: str) -> bool:
+    '''Return True if `value` is a DICOM Decimal String (DS) representing a finite number greater than zero.'''
+    if not decimal_string_regex.match(value): return False
+    n = float(value)
+    return math.isfinite(n) and n > 0
+
+
+def is_positive_integer_string(value: str) -> bool:
+    '''Return True if `value` is a DICOM Integer String (IS) representing an integer greater than zero.'''
+    return bool(integer_string_regex.match(value)) and int(value) > 0
 
 
 class RegexValidator(Validator):
@@ -26,7 +43,10 @@ class RegexValidator(Validator):
         '''Override to enforce our own requirements without calling parent check.'''
         # Don't call super().__init_subclass__() - we'll enforce our own requirements
         # We require description, tag, AND regex for concrete subclasses
-        if cls.__name__ in ('DICOMUIDValidator', 'YMDValidator', 'CaseInsensitiveAndWarningRegexValidator'):
+        if cls.__name__ in (
+            'DICOMUIDValidator', 'YMDValidator', 'CaseInsensitiveAndWarningRegexValidator',
+            'PositiveDecimalStringValidator', 'PositiveIntegerStringValidator',
+        ):
             return
 
         import inspect
@@ -97,6 +117,24 @@ class YMDValidator(RegexValidator):
     '''An abstract validator that checks for a YYYYMMDD date.'''
 
     regex = re.compile(r'^[0-9]{8}$')
+
+
+class PositiveDecimalStringValidator(RegexValidator):
+    '''An abstract validator that checks for a DICOM Decimal String (DS) greater than zero.'''
+
+    regex = decimal_string_regex
+
+    def _match_pattern(self, value: str):
+        return is_positive_decimal_string(value)
+
+
+class PositiveIntegerStringValidator(RegexValidator):
+    '''An abstract validator that checks for a DICOM Integer String (IS) greater than zero.'''
+
+    regex = integer_string_regex
+
+    def _match_pattern(self, value: str):
+        return is_positive_integer_string(value)
 
 
 class CaseInsensitiveAndWarningRegexValidator(RegexValidator):

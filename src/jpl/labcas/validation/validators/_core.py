@@ -11,7 +11,10 @@ from .._classes import Validator
 from .._files import PotentialFile
 from .._findings import ValidationFinding, WarningFinding
 from .._functions import textify_dicom_value, is_anonymized_value
-from ._base import RegexValidator, DICOMUIDValidator, YMDValidator, CaseInsensitiveAndWarningRegexValidator
+from ._base import (
+    RegexValidator, DICOMUIDValidator, YMDValidator, CaseInsensitiveAndWarningRegexValidator,
+    PositiveDecimalStringValidator, PositiveIntegerStringValidator,
+)
 from pydicom.dataelem import convert_raw_data_element
 from collections.abc import Sequence
 import pydicom, re, logging
@@ -52,12 +55,11 @@ class SeriesNumberValidator(RegexValidator):
     regex = re.compile(r'^(?=.{1,64}$)[0-9]+$')
 
 
-class InstanceNumberValidator(RegexValidator):
+class InstanceNumberValidator(PositiveIntegerStringValidator):
     '''A validator that checks the InstanceNumber tag.'''
 
     description = 'InstanceNumber must be a positive integer'
     tag = pydicom.tag.Tag((0x0020, 0x0013))
-    regex = re.compile(r'^[1-9][0-9]*$')
 
 
 class SOPClassUIDValidator(DICOMUIDValidator):
@@ -511,12 +513,11 @@ class SpecialExceptionFor_MR_ImageTypeValidator(RegexValidator):
 # Lesion and Slice Details
 # ------------------------
 
-class SliceThicknessValidator(RegexValidator):
+class SliceThicknessValidator(PositiveDecimalStringValidator):
     '''A validator that checks the SliceThickness tag.'''
 
     description = 'SliceThickness must be a positive number, floating point or integer'
     tag = pydicom.tag.Tag((0x0018, 0x0050))
-    regex = re.compile(r'^([1-9]\d*(\.\d+)?|0\.\d+)$')
 
 
 # Image Spatial Information

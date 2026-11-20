@@ -2,7 +2,9 @@
 
 '''🛂 EDRN DICOM Validation: PET validators.'''
 
-from ._base import RegexValidator, CaseInsensitiveAndWarningRegexValidator
+from ._base import (
+    RegexValidator, CaseInsensitiveAndWarningRegexValidator, PositiveDecimalStringValidator, is_positive_decimal_string,
+)
 from .._classes import Validator
 from .._files import PotentialFile
 from .._findings import ValidationFinding
@@ -12,7 +14,6 @@ from pydicom.sequence import Sequence as DICOMSequence
 import pydicom, re
 
 
-_positive_decimal = re.compile(r'^([1-9]\d*(\.\d+)?|0\.\d+)$')
 _tm_regex = re.compile(r'^([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9](\.\d+)?$')
 _dt_regex = re.compile(r'^[0-9]{14}(\.\d+)?$')
 
@@ -61,12 +62,11 @@ def _item_value(item: pydicom.Dataset, tag: pydicom.tag.Tag):
     return elem.value
 
 
-class PatientWeightValidator(RegexValidator):
+class PatientWeightValidator(PositiveDecimalStringValidator):
     '''A validator that checks the PatientWeight tag.'''
 
     description = "Patient's Weight must be a positive numeric value in kilograms (decimal string; > 0; no units in field)"
     tag = pydicom.tag.Tag((0x0010, 0x1030))
-    regex = _positive_decimal
 
 
 class RadiopharmaceuticalInformationSequenceValidator(Validator):
@@ -180,7 +180,7 @@ class RadiopharmaceuticalInformationSequenceValidator(Validator):
             findings.add(ValidationFinding(
                 file=potential_file, value='tag missing', tag=tag, description=description,
             ))
-        elif not _positive_decimal.match(text):
+        elif not is_positive_decimal_string(text):
             findings.add(ValidationFinding(
                 file=potential_file, value=text, tag=tag, description=description,
             ))

@@ -2,7 +2,7 @@
 
 '''🛂 EDRN DICOM Validation: MR validators.'''
 
-from ._base import RegexValidator, DICOMUIDValidator
+from ._base import RegexValidator, DICOMUIDValidator, PositiveDecimalStringValidator
 from .._classes import Validator
 from .._files import PotentialFile
 from .._findings import ValidationFinding
@@ -14,12 +14,11 @@ import pydicom, re, os, logging
 _logger = logging.getLogger(__name__)
 
 
-class SpacingBetweenSlicesValidator(RegexValidator):
+class SpacingBetweenSlicesValidator(PositiveDecimalStringValidator):
     '''A validator that checks the SpacingBetweenSlices tag.'''
 
     description = 'SpacingBetweenSlices must be a positive number, floating point or integer, and is optional'
     tag = pydicom.tag.Tag((0x0018, 0x0088))
-    regex = re.compile(r'^([1-9]\d*(\.\d+)?|0\.\d+)?$')
     series_instance_uids: set[str] = set()
 
     def _has_multiple_slices_in_series(self, ds: pydicom.Dataset) -> bool:

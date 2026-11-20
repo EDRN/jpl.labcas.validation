@@ -2,7 +2,7 @@
 
 '''🛂 EDRN DICOM Validation: RTSTRUCT validators.'''
 
-from ._base import RegexValidator, DICOMUIDValidator
+from ._base import RegexValidator, DICOMUIDValidator, integer_string_regex, is_positive_integer_string
 from .._classes import Validator
 from .._files import PotentialFile
 from .._findings import ValidationFinding
@@ -12,8 +12,6 @@ import pydicom, re
 
 
 _non_empty_text = re.compile(r'.+')
-_positive_integer = re.compile(r'^[1-9]\d*$')
-_roi_number = re.compile(r'^[0-9]+$')
 
 _frame_of_reference_uid_tag = pydicom.tag.Tag((0x0020, 0x0052))
 _rt_referenced_study_sequence_tag = pydicom.tag.Tag((0x3006, 0x0012))
@@ -198,21 +196,21 @@ class StructureSetROISequenceValidator(Validator):
             ))
             return findings
 
-        seen_roi_numbers: set[str] = set()
+        seen_roi_numbers: set[int] = set()
         for item in sequence:
             roi_number = _non_empty_str(getattr(item, 'ROINumber', None))
-            if roi_number is None or not _roi_number.match(roi_number):
+            if roi_number is None or not integer_string_regex.match(roi_number):
                 findings.add(ValidationFinding(
                     file=potential_file, value=getattr(item, 'ROINumber', None), tag=_roi_number_tag,
                     description='ROI Number is required for each Structure Set ROI Sequence Item and must be a non-empty integer string',
                 ))
-            elif roi_number in seen_roi_numbers:
+            elif int(roi_number) in seen_roi_numbers:
                 findings.add(ValidationFinding(
                     file=potential_file, value=roi_number, tag=_roi_number_tag,
                     description=f'ROI Number values must be unique within Structure Set ROI Sequence (duplicate {roi_number})',
                 ))
             else:
-                seen_roi_numbers.add(roi_number)
+                seen_roi_numbers.add(int(roi_number))
 
             roi_name = _non_empty_str(getattr(item, 'ROIName', None))
             if roi_name is None:
@@ -283,7 +281,7 @@ class ROIContourSequenceValidator(Validator):
 
                 number_of_points_raw = getattr(contour_item, 'NumberOfContourPoints', None)
                 number_of_points = _non_empty_str(number_of_points_raw)
-                if number_of_points is None or not _positive_integer.match(number_of_points):
+                if number_of_points is None or not is_positive_integer_string(number_of_points):
                     findings.add(ValidationFinding(
                         file=potential_file, value=number_of_points_raw, tag=_number_of_contour_points_tag,
                         description='Number of Contour Points is required for each Contour Sequence Item and must be a positive integer',

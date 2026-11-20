@@ -5,7 +5,7 @@
 The validators in this module are derived from the "CR Extension" tab of the specification spreadsheet.
 '''
 
-from ._base import RegexValidator
+from ._base import RegexValidator, PositiveDecimalStringValidator
 from .._classes import Validator
 from .._files import PotentialFile
 from .._findings import ValidationFinding
@@ -23,7 +23,6 @@ _xray_tube_current_tag = pydicom.tag.Tag((0x0018, 0x1151))
 _exposure_tag = pydicom.tag.Tag((0x0018, 0x1152))
 _exposure_in_uAs_tag = pydicom.tag.Tag((0x0018, 0x1153))
 
-_positive_decimal = re.compile(r'^([1-9]\d*(\.\d+)?|0\.\d+)$')
 _patient_orientation_value = re.compile(r'^[APRLHF]+$')
 _laterality_values = frozenset({'R', 'L', 'B', 'U'})
 _image_laterality_values = frozenset({'R', 'L'})
@@ -356,12 +355,11 @@ class PatientPositionValidator(RegexValidator):
         return super().validate(potential_file)
 
 
-class KVPValidator(RegexValidator):
+class KVPValidator(PositiveDecimalStringValidator):
     '''A validator that checks KVP when the tag is present.'''
 
     description = 'KVP, if present, must be a numeric value greater than zero'
     tag = pydicom.tag.Tag((0x0018, 0x0060))
-    regex = _positive_decimal
 
     def validate(self, potential_file: PotentialFile) -> set[ValidationFinding]:
         '''Validate KVP only when the tag is present.'''
@@ -371,12 +369,11 @@ class KVPValidator(RegexValidator):
         return super().validate(potential_file)
 
 
-class DistanceSourceToDetectorValidator(RegexValidator):
+class DistanceSourceToDetectorValidator(PositiveDecimalStringValidator):
     '''A validator that checks DistanceSourceToDetector when the tag is present.'''
 
     description = 'DistanceSourceToDetector, if present, must be a numeric value greater than zero'
     tag = pydicom.tag.Tag((0x0018, 0x1110))
-    regex = _positive_decimal
 
     def validate(self, potential_file: PotentialFile) -> set[ValidationFinding]:
         '''Validate DistanceSourceToDetector only when the tag is present.'''
@@ -386,12 +383,11 @@ class DistanceSourceToDetectorValidator(RegexValidator):
         return super().validate(potential_file)
 
 
-class DistanceSourceToPatientValidator(RegexValidator):
+class DistanceSourceToPatientValidator(PositiveDecimalStringValidator):
     '''A validator that checks DistanceSourceToPatient when the tag is present.'''
 
     description = 'DistanceSourceToPatient, if present, must be a numeric value greater than zero'
     tag = pydicom.tag.Tag((0x0018, 0x1111))
-    regex = _positive_decimal
 
     def validate(self, potential_file: PotentialFile) -> set[ValidationFinding]:
         '''Validate DistanceSourceToPatient only when the tag is present.'''
