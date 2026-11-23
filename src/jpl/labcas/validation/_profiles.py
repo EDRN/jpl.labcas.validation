@@ -449,10 +449,10 @@ register_profile(Profile(ProfileName.PET_STD, 'pet_std_v1', DEFAULT_MINIMUM_FILE
     PixelSpacingValidator(),
     ImagePositionPatientValidator(),
     ImageOrientationPatientValidator(),
-    PatientWeightValidator(),
     RadiopharmaceuticalInformationSequenceValidator(),
     DecayCorrectionValidator(),
 ], [
+    PatientWeightValidator(),
     SeriesDescriptionValidator(),
     ManufacturerValidator(),
     ModelNameValidator(),
@@ -489,10 +489,10 @@ register_profile(Profile(ProfileName.PET_STD_NEW, 'pet_std_v2', DEFAULT_MINIMUM_
     PixelSpacingValidator(),
     ImagePositionPatientValidator(),
     ImageOrientationPatientValidator(),
-    PatientWeightValidator(),
     RadiopharmaceuticalInformationSequenceValidator(),
     DecayCorrectionValidator(),
 ], [
+    PatientWeightValidator(),
     WindowCenterValidator(),
     WindowWidthValidator(),
     SliceThicknessValidator(),
