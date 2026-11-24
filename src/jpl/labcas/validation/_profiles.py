@@ -553,6 +553,7 @@ register_profile(Profile(ProfileName.SEG_NEW, 'seg_v2', DEFAULT_MINIMUM_FILE_SIZ
 register_profile(Profile(ProfileName.SC, 'sc_v1', DEFAULT_MINIMUM_FILE_SIZE, [
     SOPClassUIDValidator(),
     ModalityValidator(),
+    ConditionalSecondaryCaptureFrameOfReferenceUIDValidator(),
     StudyInstanceUIDValidator(),
     SeriesInstanceUIDValidator(),
     SOPInstanceUIDValidator(),
@@ -566,12 +567,9 @@ register_profile(Profile(ProfileName.SC, 'sc_v1', DEFAULT_MINIMUM_FILE_SIZE, [
 ], [
     ImageTypeValidator(),
     SeriesDescriptionValidator(),
-    FrameOfReferenceUIDValidator(),
     SeriesNumberValidator(),
     InstanceNumberValidator(),
     ManufacturerValidator(),
-    ModelNameValidator(),
-    SoftwareVersionsValidator(),
     WindowCenterValidator(),
     WindowWidthValidator(),
 ]))
@@ -580,6 +578,7 @@ register_profile(Profile(ProfileName.SC, 'sc_v1', DEFAULT_MINIMUM_FILE_SIZE, [
 register_profile(Profile(ProfileName.SC_NEW, 'sc_v2', DEFAULT_MINIMUM_FILE_SIZE, [
     SOPClassUIDValidator(),
     ModalityValidator(),
+    ConditionalSecondaryCaptureFrameOfReferenceUIDValidator(),
     StudyInstanceUIDValidator(),
     SeriesInstanceUIDValidator(),
     RowsValidator(),
@@ -592,13 +591,9 @@ register_profile(Profile(ProfileName.SC_NEW, 'sc_v2', DEFAULT_MINIMUM_FILE_SIZE,
 ], [
     ImageTypeValidator(),
     SeriesDescriptionValidator(),
-    FrameOfReferenceUIDValidator(),
     SeriesNumberValidator(),
     InstanceNumberValidator(),
     ManufacturerValidator(),
-    ModelNameValidator(),
-    SoftwareVersionsValidator(),
-    AcquisitionTimeValidator(),
     ContentTimeValidator(),
     WindowCenterValidator(),
     WindowWidthValidator(),

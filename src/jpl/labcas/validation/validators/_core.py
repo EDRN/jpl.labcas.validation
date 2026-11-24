@@ -90,9 +90,9 @@ class ManufacturerValidator(RegexValidator):
 
 
 class ModelNameValidator(RegexValidator):
-    '''A validator that checks the ModelName tag.'''
+    '''A validator that checks the ManufacturerModelName tag.'''
 
-    description = 'ModelName cannot have leading or trailing space'
+    description = 'ManufacturerModelName cannot have leading or trailing space'
     tag = pydicom.tag.Tag((0x0008, 0x1090))
     regex = re.compile(r'^(?=.{1,64}$)\S+(?:\s+\S+)*$')
 
@@ -528,3 +528,29 @@ class FrameOfReferenceUIDValidator(DICOMUIDValidator):
 
     description = 'FrameOfReferenceUID must be a valid DICOM UID of digits and dots; at least one dot, no leading/trailing dots; up to 64 characters'
     tag = pydicom.tag.Tag((0x0020, 0x0052))
+
+
+class ConditionalSecondaryCaptureFrameOfReferenceUIDValidator(FrameOfReferenceUIDValidator):
+    '''FrameOfReferenceUID for secondary capture, required only with spatial positioning tags.
+
+    Validates FrameOfReferenceUID only when ImagePositionPatient (0020,0032) or
+    ImageOrientationPatient (0020,0037) is present. If both are absent, FrameOfReferenceUID
+    is ignored regardless of whether it is missing, present, or malformed.
+    '''
+
+    description = (
+        'When ImagePositionPatient or ImageOrientationPatient is present, FrameOfReferenceUID '
+        'must be a valid DICOM UID of digits and dots; at least one dot, no leading/trailing dots; '
+        'up to 64 characters'
+    )
+    _image_position_patient_tag = pydicom.tag.Tag((0x0020, 0x0032))
+    _image_orientation_patient_tag = pydicom.tag.Tag((0x0020, 0x0037))
+
+    def validate(self, potential_file: PotentialFile) -> set[ValidationFinding]:
+        '''Validate FrameOfReferenceUID only when spatial positioning tags are present.'''
+        ds = potential_file.dcmread(stop_before_pixels=True, force=False)
+        has_image_position = ds.get_item(self._image_position_patient_tag) is not None
+        has_image_orientation = ds.get_item(self._image_orientation_patient_tag) is not None
+        if not has_image_position and not has_image_orientation:
+            return set()
+        return super().validate(potential_file)
