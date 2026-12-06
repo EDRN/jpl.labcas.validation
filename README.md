@@ -130,6 +130,7 @@ Use `--help` to get more details, but summarizing:
   - `accepting`: Accept all files
   - `rejecting`: Reject all files
 - `-o, --output <dir>`: Output directory for CSV reports (default: current directory)
+- `--skip-list <file>`: CSV of reviewed exceptions to omit from Solr-backed validation (requires `--url`); matches Site ID, Event ID, basename of File Path, Study Instance UID, and Series Instance UID to Solr fields
 - `--log-file <file>`: Write detailed logs to a file while keeping the progress bar readable
 - `-d, --debug`: Debug logging
 - `-q, --quiet`: Quiet logging

@@ -39,7 +39,7 @@ from tqdm.contrib.logging import logging_redirect_tqdm
 from pydicom import datadict
 from pydicom.tag import Tag, BaseTag
 from typing import Iterable
-import argparse, json, sys, logging, os, pydicom, pysolr, os.path, re, tempfile, sqlite3, threading, traceback, humanize, warnings
+import argparse, csv, json, sys, logging, os, pydicom, pysolr, os.path, re, tempfile, sqlite3, threading, traceback, humanize, warnings
 
 
 __doc__ = '🛂 EDRN DICOM Validation: check for PHI/PII and compliance with EDRN core and MR requirements for DICOM tags'
@@ -415,20 +415,73 @@ def _create_non_solr_paths_iterator(
     return _iterate
 
 
+# Skip-list CSV columns matched against Solr file documents (basename of File Path → name).
+_SKIP_LIST_REQUIRED_COLUMNS = (
+    'Site ID', 'Event ID', 'File Path', 'Study Instance UID', 'Series Instance UID',
+)
+SkipListKey = tuple[str, str, str, str, str]
+
+
+def _load_skip_list(path: str) -> set[SkipListKey]:
+    '''Load a skip-list CSV into a set of (site, event, basename, study UID, series UID) keys.
+
+    Rows missing any of the five required fields are ignored with a warning so a blank cell
+    cannot exempt unrelated files. Duplicate rows collapse in the set.
+    '''
+    keys: set[SkipListKey] = set()
+    incomplete = 0
+    try:
+        with open(path, newline='', encoding='utf-8') as handle:
+            reader = csv.DictReader(handle)
+            if reader.fieldnames is None:
+                raise ValueError(f'{path} has no header row')
+            missing = [column for column in _SKIP_LIST_REQUIRED_COLUMNS if column not in reader.fieldnames]
+            if missing:
+                raise ValueError(f'{path} is missing required columns: {", ".join(missing)}')
+
+            for row_number, row in enumerate(reader, start=2):
+                site_id = (row.get('Site ID') or '').strip()
+                event_id = (row.get('Event ID') or '').strip()
+                file_path = (row.get('File Path') or '').strip()
+                study_uid = (row.get('Study Instance UID') or '').strip()
+                series_uid = (row.get('Series Instance UID') or '').strip()
+                basename = os.path.basename(file_path) if file_path else ''
+                if not (site_id and event_id and basename and study_uid and series_uid):
+                    incomplete += 1
+                    _logger.warning(
+                        '⚠️ Skip-list row %d in %s is incomplete; ignoring', row_number, path,
+                    )
+                    continue
+                keys.add((site_id, event_id, basename, study_uid, series_uid))
+    except OSError as ex:
+        raise ValueError(f'Cannot read skip-list file {path}: {ex}') from ex
+
+    if incomplete:
+        _logger.warning('⚠️ Ignored %d incomplete skip-list row(s) in %s', incomplete, path)
+    _logger.info('🔍 Loaded %d skip-list entr%s from %s', len(keys), 'y' if len(keys) == 1 else 'ies', path)
+    return keys
+
+
 def _create_solr_paths_iterator(
     solr_url: str, scan_directory: str, collection_directory: str, batch_size: int = 100,
     site_id_override: str | None = None, event_id_tag: BaseTag | None = None,
     extra_reporting_tags: list[BaseTag] | None = None,
+    skip_list: set[SkipListKey] | None = None,
 ):
     '''Create a function that iterates over paths in scan_directory using the given Solr URL.
 
     Files are matched to Solr documents by DICOM SOP Instance UID rather than by filesystem path,
     since LabCAS archive paths and local scan paths may differ. `collection_directory` identifies
     the collection in which those UIDs must exist.
+
+    When `skip_list` is provided, Solr documents whose BlindedSiteID, eventID, name,
+    dicom_StudyInstanceUID, and dicom_SeriesInstanceUID match a skip-list entry are omitted.
     '''
     _logger.info('🔍 Creating Solr paths iterator for %s with batch size %d', scan_directory, batch_size)
     if site_id_override:
         _logger.info('🔍 Using overridden site ID %s', site_id_override)
+    skip_keys = skip_list or set()
+    skipped_count = 0
 
     collection_name = os.path.basename(os.path.normpath(collection_directory))
 
@@ -439,6 +492,7 @@ def _create_solr_paths_iterator(
         return str(value) if value is not None else default
 
     def _collect_existing_paths(solr: pysolr.Solr, uids_to_paths: dict[str, list[str]]) -> set[PotentialFile]:
+        nonlocal skipped_count
         if not uids_to_paths:
             return set()
         quoted_uids = ' OR '.join(f'"{uid}"' for uid in uids_to_paths)
@@ -448,12 +502,35 @@ def _create_solr_paths_iterator(
             fq=f'CollectionId:"{collection_name}"',
             sort='id asc',
             rows=len(uids_to_paths),
-            fl=['dicom_SOPInstanceUID', 'eventID', 'BlindedSiteID'],
+            fl=[
+                'dicom_SOPInstanceUID', 'eventID', 'BlindedSiteID', 'name',
+                'dicom_StudyInstanceUID', 'dicom_SeriesInstanceUID',
+            ],
         )
         existing_paths: set[PotentialFile] = set()
         for doc in results.docs:
             event_id = _first_value(doc, 'eventID', '«unknown event»')
             doc_site_id = _first_value(doc, 'BlindedSiteID', '«unknown site»')
+            if skip_keys:
+                skip_key = (
+                    _first_value(doc, 'BlindedSiteID', '').strip(),
+                    _first_value(doc, 'eventID', '').strip(),
+                    _first_value(doc, 'name', '').strip(),
+                    _first_value(doc, 'dicom_StudyInstanceUID', '').strip(),
+                    _first_value(doc, 'dicom_SeriesInstanceUID', '').strip(),
+                )
+                if skip_key in skip_keys:
+                    path_count = 0
+                    doc_uids = doc.get('dicom_SOPInstanceUID', [])
+                    if not isinstance(doc_uids, list):
+                        doc_uids = [doc_uids]
+                    for uid in (str(value) for value in doc_uids):
+                        path_count += len(uids_to_paths.get(uid, []))
+                    skipped_count += path_count
+                    _logger.debug(
+                        '🔍 Skipping %d path(s) matching skip-list entry %s', path_count, skip_key,
+                    )
+                    continue
             doc_uids = doc.get('dicom_SOPInstanceUID', [])
             if not isinstance(doc_uids, list):
                 doc_uids = [doc_uids]
@@ -491,6 +568,11 @@ def _create_solr_paths_iterator(
     # Pick up any remaining files in the last batch
     if batch: paths.update(_collect_existing_paths(solr, batch))
 
+    if skip_keys:
+        _logger.info(
+            '🔍 Omitted %d path(s) via skip list; %d path(s) remain for validation',
+            skipped_count, len(paths),
+        )
     _logger.info('🔍 Found %d paths in both the filesystem at %s and in Solr %s', len(paths), scan_directory, solr_url)
     def _iterate() -> Iterable[PotentialFile]:
         for path in paths:
@@ -567,6 +649,15 @@ def main():
             'keyword such as CTDIvol or a (group,element) hex ID such as 0018,9345'
         ),
     )
+    parser.add_argument(
+        '--skip-list', metavar='FILE',
+        help=(
+            'CSV of reviewed exceptions to omit from Solr-backed validation; requires --url. '
+            'Matches Site ID, Event ID, basename of File Path, Study Instance UID, and '
+            'Series Instance UID to Solr BlindedSiteID, eventID, name, dicom_StudyInstanceUID, '
+            'and dicom_SeriesInstanceUID'
+        ),
+    )
     parser.add_argument('directory', nargs='?', help='Directory to scan for DICOM files')
     args = parser.parse_args()
     _configure_logging(args.loglevel, args.log_file)
@@ -584,6 +675,18 @@ def main():
     if not args.directory:
         _logger.error('💥 No directory provided')
         sys.exit(1)
+
+    if args.skip_list and not args.url:
+        _logger.error('💥 --skip-list requires --url')
+        sys.exit(1)
+
+    skip_list: set[SkipListKey] | None = None
+    if args.skip_list:
+        try:
+            skip_list = _load_skip_list(args.skip_list)
+        except ValueError as ex:
+            _logger.error('💥 %s', ex)
+            sys.exit(1)
 
     collection_directory = args.directory
     scan_directory = collection_directory
@@ -617,6 +720,7 @@ def main():
             solr_url, scan_directory, collection_directory, site_id_override=site_id_override,
             event_id_tag=args.replace_event_id_column,
             extra_reporting_tags=extra_reporting_tags,
+            skip_list=skip_list,
         )
     else:
         _logger.info('🔍 Not using Solr (no URL provided)')
