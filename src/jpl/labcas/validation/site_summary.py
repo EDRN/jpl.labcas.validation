@@ -216,7 +216,7 @@ def _aggregate_site_csv(csv_path: str) -> SiteStats:
     return stats
 
 
-def _validate_report_folder(report_folder: str) -> str:
+def _validate_report_folder(report_folder: str) -> None:
     '''Validate REPORT_FOLDER/sites/ and return the sites directory path.
 
     Exits the process with a clear error if the folder, sites subfolder, or
@@ -226,30 +226,21 @@ def _validate_report_folder(report_folder: str) -> str:
         _logger.error('💥 Report folder does not exist or is not a directory: %s', report_folder)
         sys.exit(1)
 
-    sites_dir = os.path.join(report_folder, 'sites')
-    if not os.path.isdir(sites_dir):
-        _logger.error(
-            '💥 Expected a sites/ subfolder under %s (looked for %s)',
-            report_folder, sites_dir,
-        )
-        sys.exit(1)
-
-    site_csvs = sorted(glob.glob(os.path.join(sites_dir, '*.csv')))
+    site_csvs = sorted(glob.glob(os.path.join(report_folder, '*.csv')))
     if not site_csvs:
-        _logger.error('💥 No site CSV files found in %s', sites_dir)
+        _logger.error('💥 No site CSV files found in %s', report_folder)
         sys.exit(1)
-
-    return sites_dir
 
 
 def aggregate_report(report_folder: str) -> ReportStats:
     '''Aggregate all site CSVs under REPORT_FOLDER/sites/.'''
-    sites_dir = _validate_report_folder(report_folder)
-    site_csvs = sorted(glob.glob(os.path.join(sites_dir, '*.csv')))
+    _validate_report_folder(report_folder)
+    site_csvs = sorted(glob.glob(os.path.join(report_folder, '*.csv')))
     sites: list[SiteStats] = []
     all_files: set[str] = set()
 
     for csv_path in site_csvs:
+        if csv_path.endswith('phi.csv') or csv_path.endswith('summary.csv'): continue
         _logger.info('📊 Aggregating %s', csv_path)
         site = _aggregate_site_csv(csv_path)
         sites.append(site)
@@ -304,7 +295,6 @@ def write_csv(stats: ReportStats, output_path: str) -> None:
         writer.writerow(['Summary', 'Value'])
         writer.writerow(['Total Sites', stats.total_sites])
         writer.writerow(['Total EventIDs', stats.total_events])
-        writer.writerow(['Total Validated DICOM Files', stats.total_files])
     _logger.info('Wrote %s', output_path)
 
 
@@ -337,7 +327,6 @@ def write_markdown(stats: ReportStats, output_path: str, title: str) -> None:
         '',
         f'- **{stats.total_sites:,}** Total Sites',
         f'- **{stats.total_events:,}** Total EventIDs',
-        f'- **{stats.total_files:,}** Total Validated DICOM Files',
         '',
         '## Methods',
         '',
@@ -345,7 +334,6 @@ def write_markdown(stats: ReportStats, output_path: str, title: str) -> None:
         '- **Total EventIDs** is the count of distinct `Event ID` values in that site CSV.',
         '- Columns for Missing Required Tags, Critical Errors/Corrupted Files, Potential identifiers in the header, and Potential burned-in Identifiers in Pixels count distinct Event IDs with at least one matching finding (`⚠️ Missing Required Tags`, `❌ Error`, `🙈 Possible PHI/PII in Header`, `🖼️ Possible Burned-in PHI/PII (Pixels)`). Displayed as `n (x.xx%)` of that site\'s Total EventIDs.',
         '- All `👮 Warning` findings are ignored and do not contribute to any percentage column.',
-        '- **Total Validated DICOM Files** is the count of distinct files across all site CSVs, keyed as `Site ID / Event ID / File Path`.',
         '',
     ])
     with open(output_path, 'w', encoding='utf-8') as handle:
@@ -536,7 +524,6 @@ def write_png(stats: ReportStats, output_path: str, title: str) -> None:
     callouts = [
         (f'{stats.total_sites}', 'Total Sites'),
         (f'{stats.total_events:,}', 'Total EventIDs'),
-        (f'{stats.total_files:,}', 'Total Validated DICOM Files'),
     ]
     for value, label in callouts:
         box = [callout_x, callout_y, callout_x + callout_width, callout_y + 70]
@@ -593,8 +580,8 @@ def generate_site_summary(report_folder: str, title: str = _DEFAULT_TITLE) -> Re
     write_png(stats, os.path.join(report_folder, _PNG_NAME), title=title)
     write_pet_file_counts(stats)
     _logger.info(
-        'Summary: %d sites, %d EventIDs, %s validated DICOM files',
-        stats.total_sites, stats.total_events, f'{stats.total_files:,}',
+        'Summary: %d sites, %d EventIDs',
+        stats.total_sites, stats.total_events,
     )
     return stats
 
